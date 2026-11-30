@@ -1,5 +1,6 @@
 const STORAGE_KEY = "elsa_collections_v1";
 const PREFS_KEY = "elsa_prefs_v1";
+const IPA_MAP_KEY = "elsa_ipa_v1";
 
 const GEMINI_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash"];
 let lastWorkingModel = null;
@@ -63,6 +64,7 @@ const IPA_SECTIONS = [
 
 let collections = { "Mặc định": {} };
 let prefs = { currentCollection: "Mặc định", apiKey: "" };
+let ipaMap = {};
 const copiedSession = new Set();
 let ipaPickCallback = null;
 let collNameCallback = null;
@@ -116,6 +118,10 @@ function loadStorage() {
     const rawP = localStorage.getItem(PREFS_KEY);
     if (rawP) Object.assign(prefs, JSON.parse(rawP));
   } catch {}
+  try {
+    const rawI = localStorage.getItem(IPA_MAP_KEY);
+    if (rawI) ipaMap = JSON.parse(rawI) || {};
+  } catch {}
   if (!collections[prefs.currentCollection]) {
     prefs.currentCollection = Object.keys(collections)[0];
   }
@@ -124,6 +130,7 @@ function loadStorage() {
 function saveStorage() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(collections));
   localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  localStorage.setItem(IPA_MAP_KEY, JSON.stringify(ipaMap));
 }
 
 function getAllNormalizedWords() {
@@ -189,9 +196,21 @@ function renderCopyList() {
     const row = document.createElement("div");
     row.className = "copy-item" + (isCopied ? " copied" : "");
 
+    const left = document.createElement("div");
+    left.className = "word-info";
+
     const span = document.createElement("span");
     span.className = "word-text";
     span.textContent = `${idx + 1}. ${word}`;
+    left.appendChild(span);
+
+    const ipa = ipaMap[norm];
+    if (ipa) {
+      const ipaSpan = document.createElement("span");
+      ipaSpan.className = "word-ipa";
+      ipaSpan.textContent = ipa;
+      left.appendChild(ipaSpan);
+    }
 
     const btn = document.createElement("button");
     btn.className = `btn copy-btn ${isCopied ? "btn-green" : "btn-blue"}`;
@@ -206,7 +225,7 @@ function renderCopyList() {
       showToast(`Đã copy: ${word}`);
     };
 
-    row.appendChild(span);
+    row.appendChild(left);
     row.appendChild(btn);
     list.appendChild(row);
   });
@@ -395,15 +414,24 @@ async function runAiGenerate() {
   try {
     const raw = await callGemini(apiKey, prompt);
     const arr = extractJsonArray(raw);
-    const words = arr
-      .map((item) => (item?.word || "").trim().replace(/\s+/g, " "))
-      .filter((w) => {
+    const filteredItems = arr
+      .map((item) => ({
+        word: (item?.word || "").trim().replace(/\s+/g, " "),
+        ipa: (item?.ipa || "").trim(),
+      }))
+      .filter(({ word: w }) => {
         if (!w) return false;
         if (isSentence) return w.split(" ").length >= 2 && /^[A-Za-z0-9 ,.'?!-]+$/.test(w);
         return !w.includes(" ") && /^[A-Za-z']+$/.test(w);
       })
-      .filter((w) => !useDedup || !excludeSet.has(normalize(w)));
+      .filter(({ word: w }) => !useDedup || !excludeSet.has(normalize(w)));
 
+    filteredItems.forEach(({ word: w, ipa }) => {
+      if (ipa) ipaMap[normalize(w)] = ipa;
+    });
+    saveStorage();
+
+    const words = filteredItems.map((i) => i.word);
     $("wordsInput").value = words.join("\n");
     updateStats();
     renderCopyList();
