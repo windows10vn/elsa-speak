@@ -667,34 +667,96 @@ function init() {
   };
   $("btnRunAi").onclick = runAiGenerate;
 
-  $("btnOpenBackup").onclick = () => openModal("backupModal");
+  $("btnOpenBackup").onclick = () => {
+    $("backupPasteInput").value = "";
+    openModal("backupModal");
+  };
+
+  const buildBackupPayload = () => {
+    const includeKey = $("backupIncludeKey").checked;
+    return {
+      elsa_backup_version: 2,
+      exported_at: nowVn(),
+      collections,
+      ipaMap,
+      prefs: {
+        currentCollection: prefs.currentCollection,
+        apiKey: includeKey ? prefs.apiKey : "",
+      },
+    };
+  };
+
+  const applyImportedJson = (rawText) => {
+    const data = JSON.parse(rawText);
+    if (!data || typeof data !== "object") throw new Error("Invalid JSON");
+    const overwrite = $("backupOverwrite").checked;
+
+    // Support both full web backup (v2) and legacy PC collections.json
+    const incomingColls = data.elsa_backup_version && data.collections ? data.collections : data;
+    if (!incomingColls || typeof incomingColls !== "object") throw new Error("No collections");
+
+    if (overwrite) {
+      collections = {};
+    }
+    Object.entries(incomingColls).forEach(([cName, bucket]) => {
+      if (bucket && typeof bucket === "object") {
+        collections[cName] = Object.assign(collections[cName] || {}, bucket);
+      }
+    });
+
+    if (data.ipaMap && typeof data.ipaMap === "object") {
+      ipaMap = overwrite ? { ...data.ipaMap } : Object.assign(ipaMap, data.ipaMap);
+    }
+    if (data.prefs && typeof data.prefs === "object") {
+      if (data.prefs.apiKey) prefs.apiKey = data.prefs.apiKey;
+      if (data.prefs.currentCollection && collections[data.prefs.currentCollection]) {
+        prefs.currentCollection = data.prefs.currentCollection;
+      }
+    }
+    if (!Object.keys(collections).length) collections = { "Mặc định": {} };
+    if (!collections[prefs.currentCollection]) {
+      prefs.currentCollection = Object.keys(collections)[0];
+    }
+    $("aiApiKey").value = prefs.apiKey || "";
+    saveStorage();
+    refreshCollectionsUI();
+    renderCopyList();
+    closeModal("backupModal");
+    showToast("Đã khôi phục dữ liệu thành công!");
+  };
+
   $("btnExportJson").onclick = () => {
-    const blob = new Blob([JSON.stringify(collections, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(buildBackupPayload(), null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "collections.json";
+    a.download = `elsa-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
+  };
+
+  $("btnCopyBackupText").onclick = async () => {
+    const ok = await copyText(JSON.stringify(buildBackupPayload()));
+    showToast(ok ? "Đã copy mã sao lưu JSON!" : "Không copy được mã!");
   };
 
   $("importJsonFile").onchange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     try {
-      const data = JSON.parse(await file.text());
-      if (data && typeof data === "object") {
-        Object.entries(data).forEach(([cName, bucket]) => {
-          if (typeof bucket === "object") {
-            collections[cName] = Object.assign(collections[cName] || {}, bucket);
-          }
-        });
-        saveStorage();
-        refreshCollectionsUI();
-        renderCopyList();
-        closeModal("backupModal");
-        showToast("Đã nhập dữ liệu JSON!");
-      }
+      applyImportedJson(await file.text());
     } catch {
       showToast("File JSON không hợp lệ!");
+    } finally {
+      e.target.value = "";
+    }
+  };
+
+  $("btnImportBackupText").onclick = () => {
+    const raw = $("backupPasteInput").value.trim();
+    if (!raw) return showToast("Hãy dán mã JSON trước!");
+    try {
+      applyImportedJson(raw);
+    } catch {
+      showToast("Mã JSON không hợp lệ!");
     }
   };
 }
