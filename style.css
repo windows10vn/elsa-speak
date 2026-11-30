@@ -238,6 +238,38 @@ body {
   margin-top: 6px;
 }
 
+.dedup-box {
+  margin-top: 6px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.dedup-all {
+  margin-top: 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+  color: #93c5fd;
+}
+
+.dedup-colls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  max-height: 110px;
+  overflow-y: auto;
+  margin-top: 6px;
+}
+
+.dedup-colls label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.82rem;
+}
+
 .ai-status {
   margin-top: 10px;
   padding: 8px 10px;
