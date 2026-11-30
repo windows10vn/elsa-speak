@@ -411,8 +411,15 @@ async function runAiGenerate() {
 
   const excludeSet = new Set();
   if (useDedup) {
-    getAllNormalizedWords().forEach((w) => excludeSet.add(w));
     getEditorWords().forEach((w) => excludeSet.add(normalize(w)));
+    if ($("aiDedupAll").checked) {
+      getAllNormalizedWords().forEach((w) => excludeSet.add(w));
+    } else {
+      document.querySelectorAll(".dedup-coll-cb:checked").forEach((cb) => {
+        const bucket = collections[cb.value] || {};
+        Object.keys(bucket).forEach((k) => excludeSet.add(k));
+      });
+    }
   }
 
   const isSentence = !mode.startsWith("Từ đơn");
@@ -629,6 +636,33 @@ function init() {
 
   $("btnOpenAi").onclick = () => {
     $("aiStatus").classList.add("hidden");
+    const box = $("aiDedupColls");
+    box.innerHTML = "";
+    const allChecked = $("aiDedupAll").checked;
+    Object.keys(collections).forEach((name) => {
+      const lbl = document.createElement("label");
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.className = "dedup-coll-cb";
+      cb.value = name;
+      cb.checked = allChecked || name === prefs.currentCollection;
+      cb.onchange = () => {
+        const total = document.querySelectorAll(".dedup-coll-cb").length;
+        const checked = document.querySelectorAll(".dedup-coll-cb:checked").length;
+        $("aiDedupAll").checked = total > 0 && checked === total;
+      };
+      lbl.appendChild(cb);
+      lbl.appendChild(document.createTextNode(`${name} (${Object.keys(collections[name] || {}).length})`));
+      box.appendChild(lbl);
+    });
+    $("aiDedupAll").onchange = () => {
+      const state = $("aiDedupAll").checked;
+      document.querySelectorAll(".dedup-coll-cb").forEach((cb) => { cb.checked = state; });
+    };
+    $("aiDedup").onchange = () => {
+      $("aiDedupBox").classList.toggle("hidden", !$("aiDedup").checked);
+    };
+    $("aiDedupBox").classList.toggle("hidden", !$("aiDedup").checked);
     openModal("aiModal");
   };
   $("btnRunAi").onclick = runAiGenerate;
