@@ -168,6 +168,10 @@ body {
   z-index: 50;
 }
 
+#ipaModal {
+  z-index: 70;
+}
+
 .hidden { display: none !important; }
 
 .modal-box {
