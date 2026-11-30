@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#111827" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>ELSA Từ vựng &amp; AI</title>
-  <link rel="stylesheet" href="style.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=6" />
 </head>
 <body>
   <div class="app">
@@ -98,8 +98,15 @@
 
         <label class="checkbox-row">
           <input id="aiDedup" type="checkbox" checked />
-          <span>Tránh trùng tất cả bộ sưu tập &amp; ô nhập</span>
+          <span>Tránh trùng với ô nhập &amp; bộ sưu tập:</span>
         </label>
+        <div id="aiDedupBox" class="dedup-box">
+          <label class="checkbox-row dedup-all">
+            <input id="aiDedupAll" type="checkbox" checked />
+            <span>Tất cả bộ sưu tập</span>
+          </label>
+          <div id="aiDedupColls" class="dedup-colls"></div>
+        </div>
 
         <div id="aiStatus" class="ai-status hidden"></div>
       </div>
@@ -181,6 +188,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
