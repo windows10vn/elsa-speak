@@ -2,7 +2,7 @@ const STORAGE_KEY = "elsa_collections_v1";
 const PREFS_KEY = "elsa_prefs_v1";
 const IPA_MAP_KEY = "elsa_ipa_v1";
 
-const GEMINI_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash"];
+const GEMINI_MODELS = ["gemini-4-hydrogen"];
 let lastWorkingModel = null;
 
 const GENERATION_MODES = [
@@ -313,6 +313,24 @@ function renderViewCollModal() {
   });
 }
 
+async function discoverAvailableModels(apiKey) {
+  try {
+    const resp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
+    );
+    if (!resp.ok) return [];
+    const data = await resp.json();
+    return (data.models || [])
+      .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
+      .map((m) => String(m.name || "").replace("models/", ""))
+      .filter((n) => /hydrogen|flash/i.test(n))
+      .sort()
+      .reverse();
+  } catch {
+    return [];
+  }
+}
+
 async function callGemini(apiKey, prompt) {
   const ordered = [...GEMINI_MODELS];
   if (lastWorkingModel && ordered.includes(lastWorkingModel)) {
@@ -322,34 +340,46 @@ async function callGemini(apiKey, prompt) {
   const retriable = new Set([404, 429, 500, 502, 503, 504]);
   let lastErr = "";
 
-  for (const model of ordered) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
-    try {
-      const resp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.4, maxOutputTokens: 4096, responseMimeType: "application/json" },
-          }),
+  const tryList = async (models) => {
+    for (const model of models) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12000);
+      try {
+        const resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { temperature: 0.4, maxOutputTokens: 4096, responseMimeType: "application/json" },
+            }),
+          }
+        );
+        clearTimeout(timer);
+        const data = await resp.json();
+        if (resp.ok) {
+          lastWorkingModel = model;
+          return data.candidates[0].content.parts[0].text;
         }
-      );
-      clearTimeout(timer);
-      const data = await resp.json();
-      if (resp.ok) {
-        lastWorkingModel = model;
-        return data.candidates[0].content.parts[0].text;
+        lastErr = `Lỗi (${resp.status} - ${model}): ${data?.error?.message || ""}`;
+        if (!retriable.has(resp.status)) throw new Error(lastErr);
+      } catch (err) {
+        clearTimeout(timer);
+        lastErr = err.name === "AbortError" ? `Model ${model} quá thời gian (12s)` : err.message;
       }
-      lastErr = `Lỗi (${resp.status} - ${model}): ${data?.error?.message || ""}`;
-      if (!retriable.has(resp.status)) throw new Error(lastErr);
-    } catch (err) {
-      clearTimeout(timer);
-      lastErr = err.name === "AbortError" ? `Model ${model} quá thời gian (12s)` : err.message;
     }
+    return null;
+  };
+
+  const first = await tryList(ordered);
+  if (first !== null) return first;
+
+  const discovered = (await discoverAvailableModels(apiKey)).filter((m) => !ordered.includes(m));
+  if (discovered.length > 0) {
+    const second = await tryList(discovered);
+    if (second !== null) return second;
   }
   throw new Error(lastErr || "Không kết nối được Gemini API.");
 }
