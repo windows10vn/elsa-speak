@@ -147,8 +147,21 @@ body {
   color: #86efac;
 }
 
+.word-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 .word-text {
   font-size: 0.98rem;
+  word-break: break-word;
+}
+
+.word-ipa {
+  font-size: 0.85rem;
+  color: #5eead4;
   word-break: break-word;
 }
 
