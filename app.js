@@ -525,7 +525,11 @@ function init() {
     let added = 0;
     words.forEach((w) => { if (addWordToCurrent(w)) added++; });
     renderCopyList();
-    showToast(`Đã lưu ${added} mục mới vào [${prefs.currentCollection}]`);
+    if (added > 0) {
+      showToast(`Đã lưu ${added} mục mới vào [${prefs.currentCollection}]`);
+    } else {
+      showToast(`Tất cả ${words.length} mục đã có sẵn trong bộ [${prefs.currentCollection}]!`);
+    }
   };
 
   $("btnCollNameConfirm").onclick = () => {
